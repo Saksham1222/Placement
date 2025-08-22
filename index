@@ -1,0 +1,137 @@
+const fs = require("fs");
+
+//  Decode string in any base to BigInt (no parseInt overflow)
+function decodeValue(value, base) {
+  let result = 0n;
+  const digits = value.toLowerCase();
+  const chars = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+  for (let i = 0; i < digits.length; i++) {
+    const digit = BigInt(chars.indexOf(digits[i]));
+    if (digit < 0n || digit >= BigInt(base)) {
+      throw new Error(`Invalid digit ${digits[i]} for base ${base}`);
+    }
+    result = result * BigInt(base) + digit;
+  }
+  return result;
+}
+
+//  Greatest Common Divisor for BigInt
+function gcd(a, b) {
+  a = a < 0n ? -a : a;
+  b = b < 0n ? -b : b;
+  while (b !== 0n) {
+    const t = b;
+    b = a % b;
+    a = t;
+  }
+  return a;
+}
+
+//  Lagrange interpolation at x = 0 (exact rational arithmetic)
+function lagrangeInterpolation(x, y) {
+  let numResult = 0n; // numerator
+  let denResult = 1n; // denominator
+
+  const k = x.length;
+  for (let i = 0; i < k; i++) {
+    let num = y[i];
+    let den = 1n;
+
+    for (let j = 0; j < k; j++) {
+      if (i !== j) {
+        num *= -x[j];
+        den *= x[i] - x[j];
+      }
+    }
+
+    // Add fractions: numResult/denResult + num/den
+    numResult = numResult * den + num * denResult;
+    denResult = denResult * den;
+
+    // Reduce fraction
+    const g = gcd(numResult, denResult);
+    numResult /= g;
+    denResult /= g;
+  }
+
+  return numResult / denResult; // final result
+}
+
+// ---------------- TESTCASES ----------------
+const testcases = {
+  test1: {
+    keys: { n: 4, k: 3 },
+    "1": { base: "10", value: "4" },
+    "2": { base: "2", value: "111" },
+    "3": { base: "10", value: "12" },
+    "6": { base: "4", value: "213" }
+  },
+  test2: {
+    keys: { n: 10, k: 7 },
+    "1": { base: "6", value: "13444211440455345511" },
+    "2": { base: "15", value: "aed7015a346d63" },
+    "3": { base: "15", value: "6aeeb69631c227c" },
+    "4": { base: "16", value: "e1b5e05623d881f" },
+    "5": { base: "8", value: "316034514573652620673" },
+    "6": { base: "3", value: "2122212201122002221120200210011020220200" },
+    "7": { base: "3", value: "20120221122211000100210021102001201112121" },
+    "8": { base: "6", value: "20220554335330240002224253" },
+    "9": { base: "12", value: "45153788322a1255483" },
+    "10": { base: "7", value: "1101613130313526312514143" }
+  }
+};
+
+// ---------------- MAIN ----------------
+function solve(obj, name = "inline") {
+  const n = obj.keys.n;
+  const k = obj.keys.k;
+
+  const x = [];
+  const y = [];
+
+  Object.keys(obj).forEach((key) => {
+    if (key === "keys") return;
+
+    const xi = BigInt(key);
+    const base = parseInt(obj[key].base);
+    const value = obj[key].value;
+
+    const yi = decodeValue(value, base);
+
+    x.push(xi);
+    y.push(yi);
+  });
+
+  // 👉 Print decoded points
+  console.log(`\nUsing testcase: ${name}`);
+  console.log("Decoded points (x, y):");
+  for (let i = 0; i < x.length; i++) {
+    console.log(`(${x[i].toString()}, ${y[i].toString()})`);
+  }
+
+  // 3. Take first k points
+  const xk = x.slice(0, k);
+  const yk = y.slice(0, k);
+
+  // 4. Interpolate
+  const secret = lagrangeInterpolation(xk, yk);
+
+  console.log("\nSecret (c) =", secret.toString());
+}
+
+function main() {
+  const arg = process.argv[2];
+  if (!arg) {
+    // Run both built-in testcases
+    solve(testcases.test1, "Testcase 1");
+    solve(testcases.test2, "Testcase 2");
+  } else {
+    // If user provides file input.json
+    const data = fs.readFileSync(arg, "utf8");
+    const obj = JSON.parse(data);
+    solve(obj, arg);
+  }
+}
+
+main();
